@@ -15,7 +15,7 @@ class BlackjackGame:
         self.root.minsize(900, 600)
         self.root.configure(bg="#090C10")
 
-        self.bankroll = 1000
+        self.bankroll = 1000.0
         self.current_bet = 50
         self.deck = []
         self.player_hand = []
@@ -43,6 +43,14 @@ class BlackjackGame:
             value -= 10
             aces -= 1
         return value
+
+    @staticmethod
+    def _is_blackjack(hand):
+        return len(hand) == 2 and BlackjackGame._hand_value(hand) == 21
+
+    @staticmethod
+    def _money(amount):
+        return f"${amount:,.2f}"
 
     def _build_ui(self) -> None:
         title = tk.Label(
@@ -229,7 +237,7 @@ class BlackjackGame:
             hide_first=(not reveal_dealer and not self.round_over),
         )
         self._update_headers(reveal_dealer=reveal_dealer or self.round_over)
-        self.bankroll_var.set(f"Bankroll: ${self.bankroll}")
+        self.bankroll_var.set(f"Bankroll: {self._money(self.bankroll)}")
 
     def _set_controls(self, in_round: bool):
         hit_state = "normal" if in_round else "disabled"
@@ -264,7 +272,7 @@ class BlackjackGame:
         if self.bankroll <= 0:
             messagebox.showinfo("Game Over", "Your bankroll is empty. Resetting to $1000.")
             self.bankroll = 1000
-            self.bankroll_var.set(f"Bankroll: ${self.bankroll}")
+            self.bankroll_var.set(f"Bankroll: {self._money(self.bankroll)}")
 
     def _new_round(self):
         if self.bankroll <= 0:
@@ -292,13 +300,29 @@ class BlackjackGame:
         self.player_hand = [self._draw(), self._draw()]
         self.dealer_hand = [self._draw(), self._draw()]
 
+        player_blackjack = self._is_blackjack(self.player_hand)
+        dealer_blackjack = self._is_blackjack(self.dealer_hand)
+
         self.status_var.set("Round started. Hit or stand?")
         self._refresh_ui(reveal_dealer=False)
         self._set_controls(in_round=True)
 
-        if self._hand_value(self.player_hand) == 21:
-            self.status_var.set("Blackjack! Let's see dealer...")
-            self.stand()
+        if player_blackjack or dealer_blackjack:
+            self.round_over = True
+            if player_blackjack and dealer_blackjack:
+                self.status_var.set("Both have blackjack. Push.")
+            elif player_blackjack:
+                blackjack_payout = self.current_bet * 1.5
+                self.bankroll += blackjack_payout
+                self.status_var.set(
+                    f"Blackjack! You win 3:2 ({self._money(blackjack_payout)})."
+                )
+            else:
+                self.bankroll -= self.current_bet
+                self.status_var.set("Dealer has blackjack. You lose this round.")
+
+            self._refresh_ui(reveal_dealer=True)
+            self._set_controls(in_round=False)
 
     def hit(self):
         if self.round_over:
